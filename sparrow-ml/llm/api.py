@@ -1,3 +1,13 @@
+# At the top with other imports
+import sys
+from pathlib import Path
+
+# Add current directory to path
+current_dir = Path(__file__).parent
+sys.path.insert(0, str(current_dir))
+
+
+
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from engine import run_from_api_engine, run_from_api_engine_instruction
@@ -17,7 +27,7 @@ from contextlib import asynccontextmanager
 
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
-
+from routers import gemini_router  # NEW: Gemini router
 
 # Load environment variables from .env file. Create .env file in the root directory if it doesn't exist
 # If you are using Hugging Face GPU - set HF_TOKEN in .env file to the value of your Hugging Face API token
@@ -45,11 +55,14 @@ async def lifespan(app: FastAPI):
     print("Database connection pool closed")
 
 
-app = FastAPI(lifespan=lifespan,
-              title="Sparrow LLM API",
-              description="Data processing with ML, LLM and Vision LLM",
-              openapi_url="/api/v1/sparrow-llm/openapi.json",
-              docs_url="/api/v1/sparrow-llm/docs")
+app = FastAPI(
+    title="Sparrow Document Processing API",
+    description="Multi-pipeline document extraction",
+    version="2.0.0",
+    docs_url="/docs",          # ✅ Enable Swagger
+    redoc_url="/redoc",        # ✅ Enable ReDoc
+    openapi_url="/openapi.json" # ✅ Enable OpenAPI
+)
 
 
 app.add_middleware(
@@ -60,10 +73,34 @@ app.add_middleware(
     allow_credentials=True
 )
 
+# Import Gemini router
+try:
+    from routers import gemini_router
+    GEMINI_AVAILABLE = True
+except ImportError as e:
+    GEMINI_AVAILABLE = False
+    print(f"⚠️ Gemini router not available: {str(e)}")
+
+# After creating the FastAPI app, add this:
+if GEMINI_AVAILABLE:
+    app.include_router(gemini_router.router)
+    print("✅ Gemini router registered")
 
 @app.get("/")
-def root():
-    return {"message": "Sparrow LLM API"}
+async def root():
+    """Root endpoint with service information"""
+    return {
+        "service": "Sparrow Multi-Pipeline API",
+        "version": "2.0.0",
+        "pipelines": {
+            "sparrow-parse": "Vision LLM with local models (Ollama/MLX)",
+            "sparrow-gemini": "NEW: API-based extraction with Gemini"
+        },
+        "docs": "/docs",
+        "health": {
+            "gemini": "/api/v1/sparrow-gemini/health"
+        }
+    }
 
 
 def validate_key_from_config(config, sparrow_key):
@@ -344,5 +381,21 @@ if __name__ == "__main__":
 
     uvicorn.run("api:app", host="0.0.0.0", port=args.port, reload=True)
 
+
+    import uvicorn
+    import argparse
+    
+    parser = argparse.ArgumentParser(description='Sparrow API Server')
+    parser.add_argument('--port', type=int, default=8002, help='Port to run the server on')
+    parser.add_argument('--host', type=str, default='0.0.0.0', help='Host to bind to')
+    args = parser.parse_args()
+    
+    uvicorn.run(
+        "api:app",
+        host=args.host,
+        port=args.port,
+        reload=True,
+        log_level="info"
+    )
 # run the app with: python api.py --port 8000
 # go to http://127.0.0.1:8000/api/v1/sparrow-llm/docs to see the Swagger UI

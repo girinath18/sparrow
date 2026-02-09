@@ -31,6 +31,10 @@ def subprocess_inference(config, input_data, tables_only, crop_size, query_all_d
     """
     Subprocess function to execute the inference logic.
     """
+    # Load environment variables in subprocess
+    from dotenv import load_dotenv
+    load_dotenv()
+    
     from sparrow_parse.extractors.vllm_extractor import VLLMExtractor
     from sparrow_parse.vllm.inference_factory import InferenceFactory
 
@@ -369,6 +373,13 @@ class SparrowParsePipeline(Pipeline):
                 "method": method,
                 "model_name": options[1]
             }, tables_only, validation_off, apply_annotation
+        elif method == 'gemini':
+            return {
+                "method": method,
+                "model_name": options[1],
+                "api_key": os.getenv('GEMINI_API_KEY')
+            }, tables_only, validation_off, apply_annotation
+            
         else:
             # Extendable for additional backends
             print(f"Unsupported inference method: {method}")
